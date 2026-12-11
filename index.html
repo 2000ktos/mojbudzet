@@ -629,7 +629,7 @@ function defaultState(){
     ],
     goals: { [String(nowY)]: 20000 },
     cycles: {},          // ck -> { incomes:[], paidFixed:{}, closedVar:{}, settledWeeks:{}, transfers:[], note:'' }
-    expenses: [],        // { id, date, ck, cat, amount, fullAmount, shared, note, sourcePillar }
+    expenses: [],        // { id, date, ck, cat, amount, fullAmount, shared, note, sourcePillar, createdAt }
     wealthMoves: [],     // { id, date, ym, pillarId, amount, note, fromCycle, toCycle, transferId, isManualMonth }
     valuations: {}       // ym -> { pillarId: number }
   };
@@ -1182,7 +1182,7 @@ function vHome(){
   }
 
   // Recent expenses in cycle
-  const recent = S.expenses.filter(e => e.ck === ck).sort((a,b) => b.date.localeCompare(a.date)).slice(0,5);
+  const recent = sortExpensesDesc(S.expenses.filter(e => e.ck === ck)).slice(0,5);
   h += '<div class="sec"><h2>Ostatnie w tym cyklu</h2><button data-a="tab" data-v="exp">Wszystkie ›</button></div>';
   if(!recent.length){
     h += '<div class="card"><div class="empty" style="padding:20px 10px"><b>🌱</b>Czysta karta na ten cykl.<br>Stuknij duży <b>＋</b> na dole, aby dodać pierwszy wydatek.</div></div>';
@@ -1190,6 +1190,14 @@ function vHome(){
     h += '<div class="card" style="padding:4px 15px">' + recent.map(e => renderExpenseRow(e)).join('') + '</div>';
   }
   return h;
+}
+
+function sortExpensesDesc(arr){
+  return arr.slice().sort((a, b) =>
+    b.date.localeCompare(a.date)
+    || ((b.createdAt || 0) - (a.createdAt || 0))
+    || (S.expenses.indexOf(b) - S.expenses.indexOf(a))
+  );
 }
 
 function renderExpenseRow(e){
@@ -1212,7 +1220,7 @@ function vExpenses(){
   else if(view.expFilter === 'emerg') list = list.filter(e => e.cat === 'emerg' && !e.sourcePillar);
   else if(view.expFilter === 'rec') list = list.filter(e => !['food','fun','emerg'].includes(e.cat) && !e.sourcePillar);
   else if(view.expFilter === 'src') list = list.filter(e => !!e.sourcePillar);
-  list.sort((a,b) => b.date.localeCompare(a.date));
+  list = sortExpensesDesc(list);
 
   const tot = r2(sum(list.map(e => e.amount)));
   let h = topbar('Wydatki', 'cycle');
@@ -1722,7 +1730,8 @@ function openExpenseSheet(id, preCat, preAmt, preNote, inboxId){
         fullAmount: shared ? raw : finalAmt,
         shared,
         note: val('f_note').trim(),
-        sourcePillar: e ? (e.sourcePillar || null) : null
+        sourcePillar: e ? (e.sourcePillar || null) : null,
+        createdAt: e ? (e.createdAt || 0) : Date.now()
       };
       if(e) Object.assign(e, rec);
       else S.expenses.push(rec);
@@ -1885,7 +1894,7 @@ function openWealthOutSheet(){
       }else if(dest === 'expense'){
         const ck = cycleKeyForDate(d, S.payday);
         S.wealthMoves.push({id:uid(), date:d, ym:d.slice(0,7), pillarId:pid, amount:-a, note:'Wydatek: ' + note});
-        S.expenses.push({id:uid(), date:d, ck, cat:'emerg', amount:a, fullAmount:a, shared:false, note, sourcePillar:pid});
+        S.expenses.push({id:uid(), date:d, ck, cat:'emerg', amount:a, fullAmount:a, shared:false, note, sourcePillar:pid, createdAt:Date.now()});
         saveLocal(); closeSheet(); render(); toast('Zapisano wydatek ze skarbonki');
       }else{
         S.wealthMoves.push({id:uid(), date:d, ym:d.slice(0,7), pillarId:pid, amount:-a, note, toCycle:view.ck});
